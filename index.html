@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Vision Scan</title>
+<meta name="description" content="How a Tesla sees the world with only cameras, rebuilt on a phone. Live AI depth, a 3D map of the room, and multiple phones as multiple cameras.">
+<meta property="og:title" content="Vision Scan · Tesla-style 3D vision on a phone">
+<meta property="og:description" content="Point your phone at a room. AI guesses depth from one camera and builds a live 3D map, the way Tesla Vision does with no lidar.">
+<meta property="og:image" content="/og.png">
+<meta name="theme-color" content="#0a0c10">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<main id="home" class="home">
+  <header>
+    <p class="kicker">mini project · <a href="https://mridulmerges.ca">mridulmerges</a></p>
+    <h1>Vision Scan</h1>
+    <p class="lede">A Tesla has no lidar. It sees the world with cameras and AI, and turns pixels into a 3D map of what's around it. This does the same thing with your phone.</p>
+  </header>
+
+  <section class="modes">
+    <button class="mode" data-go="me">
+      <span class="ico" aria-hidden="true">◉</span>
+      <b>Me in 3D</b>
+      <span>Selfie camera. Every pixel becomes a dot pushed back by how far away the AI thinks it is.</span>
+    </button>
+    <button class="mode primary" data-go="scan">
+      <span class="ico" aria-hidden="true">▦</span>
+      <b>Scan a room</b>
+      <span>Back camera + motion sensors. Walk around and watch a live 3D cube map of the room build up.</span>
+    </button>
+    <button class="mode" data-go="view">
+      <span class="ico" aria-hidden="true">▣</span>
+      <b>Big screen</b>
+      <span>Open on a laptop. Every phone that joins your room code shows up as one more camera on one shared map.</span>
+    </button>
+    <button class="mode" data-go="demo">
+      <span class="ico" aria-hidden="true">▶</span>
+      <b>Demo room</b>
+      <span>No camera? Watch it map a pretend living room, using the exact same code.</span>
+    </button>
+  </section>
+
+  <section class="how">
+    <h2>How Tesla does it vs. how this does it</h2>
+    <ol>
+      <li><b>Cameras, not lasers.</b><span>Tesla: 8 cameras around the car. Here: 1 camera per phone. More phones, more cameras.</span></li>
+      <li><b>AI guesses depth.</b><span>Tesla: a neural network trained on millions of drives. Here: Depth Anything V2, a small open model that runs inside your browser.</span></li>
+      <li><b>Pixels become 3D.</b><span>Each pixel + its distance + where the camera points = one point in space.</span></li>
+      <li><b>Space becomes cubes.</b><span>Tesla's "occupancy network" splits the world into little blocks: filled or empty. Here: 10 cm cubes.</span></li>
+      <li><b>Know where you are.</b><span>Tesla counts wheel turns. Your phone counts footsteps and reads its gyro.</span></li>
+      <li><b>Get the size right.</b><span>Tesla knows how high each camera sits. You hold the phone at chest height, so the floor tells the AI how far "far" is.</span></li>
+    </ol>
+    <p class="fine">Everything runs on your device. Camera frames are never uploaded. In a shared room, only map cubes and small preview pictures are passed between your own screens, and nothing is saved.</p>
+  </section>
+
+  <footer>
+    <p>Inspired by how Tesla Vision works. Not made by or affiliated with Tesla. Depth model: <a href="https://github.com/DepthAnything/Depth-Anything-V2">Depth Anything V2 Small</a> (Apache-2.0) via <a href="https://github.com/huggingface/transformers.js">Transformers.js</a>. 3D: <a href="https://threejs.org">three.js</a>.</p>
+    <p><a href="https://github.com/mridulsharma2002/vision-scan">Source code</a> · built by <a href="https://mridulmerges.ca">@mridulmerges</a></p>
+  </footer>
+</main>
+
+<div id="app" class="app" hidden>
+  <canvas id="gl"></canvas>
+
+  <div class="top">
+    <button class="chip back" id="back" aria-label="Back">←</button>
+    <div class="status">
+      <b id="title">Scan</b>
+      <span id="stat" class="mono">starting…</span>
+    </div>
+    <button class="chip" id="roomChip" hidden></button>
+  </div>
+
+  <div class="pip" id="pip">
+    <div class="tile"><canvas id="camC"></canvas><i>camera</i></div>
+    <div class="tile"><canvas id="depC"></canvas><i>AI depth</i></div>
+  </div>
+
+  <div class="tiles" id="tiles" hidden></div>
+
+  <div class="load" id="load">
+    <p id="loadMsg">Loading the depth AI…</p>
+    <div class="bar"><i id="loadBar"></i></div>
+    <p class="fine" id="loadSub">About 50 MB the first time, then it's cached.</p>
+  </div>
+
+  <div class="gate" id="gate" hidden>
+    <h2 id="gateTitle">Ready</h2>
+    <p id="gateText"></p>
+    <button class="big" id="gateGo">Start</button>
+  </div>
+
+  <div class="join" id="join" hidden>
+    <h2>Big screen</h2>
+    <p>On each phone open <b class="mono" id="joinUrl">scan.mridulmerges.ca</b>, tap <b>Scan a room</b>, and use this room code.</p>
+    <div class="code mono" id="joinCode">----</div>
+    <canvas id="qr"></canvas>
+    <p class="fine">Or scan the QR with the phone camera. Stand together, face the same way, then all tap Start.</p>
+  </div>
+
+  <div class="bottom" id="bottom">
+    <div class="seg" id="viewSeg">
+      <button data-v="chase" class="on">Chase</button>
+      <button data-v="top">Top</button>
+      <button data-v="free">Free</button>
+    </div>
+    <div class="seg" id="colSeg">
+      <button data-c="height" class="on">Height</button>
+      <button data-c="real">Real</button>
+      <button data-c="phone" id="colPhone" hidden>Phone</button>
+    </div>
+    <button class="chip" id="walkBtn">Hold to walk</button>
+    <button class="chip" id="stepsBtn" title="Counting footsteps">Steps on</button>
+    <button class="chip" id="resetBtn">Reset</button>
+    <button class="chip" id="setBtn">⚙</button>
+  </div>
+
+  <div class="settings" id="settings" hidden>
+    <label>Phone height <output id="hOut">1.35 m</output><input id="hIn" type="range" min="0.8" max="1.9" step="0.05" value="1.35"></label>
+    <label>Lens view <output id="fovOut">67°</output><input id="fovIn" type="range" min="45" max="110" step="1" value="67"></label>
+    <label>Step length <output id="slOut">0.65 m</output><input id="slIn" type="range" min="0.3" max="1.0" step="0.05" value="0.65"></label>
+    <label>See up to <output id="rgOut">5 m</output><input id="rgIn" type="range" min="2" max="8" step="0.5" value="5"></label>
+    <label class="row"><input id="shareImg" type="checkbox" checked> Send small camera previews to the big screen</label>
+    <label class="row"><input id="bgCut" type="checkbox" checked> Me in 3D: hide the background</label>
+    <button class="chip" id="setClose">Done</button>
+  </div>
+
+  <video id="vid" playsinline muted autoplay></video>
+</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
