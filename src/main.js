@@ -25,7 +25,8 @@ const MODE = location.hash.slice(1);
 let fov = MODE === 'me' ? 70 : 67;
 let running = false;
 let facing = 'environment';
-let roomCode = (params.get('room') || store.get('vs-room') || newRoomCode()).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+let roomCode = [params.get('room'), store.get('vs-room')].map(cleanCode).find((c) => c.length >= 4) || newRoomCode();
 store.set('vs-room', roomCode);
 const myId = Math.random().toString(36).slice(2, 8);
 const myColor = PALETTE[parseInt(myId, 36) % PALETTE.length];
@@ -72,6 +73,7 @@ function loadModel() {
 
 // ---------- camera ----------
 const video = $('vid');
+let newFrame = false, lastVT = -1;
 async function startCamera() {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
@@ -79,6 +81,13 @@ async function startCamera() {
   });
   video.srcObject = stream;
   await video.play().catch(() => {});
+  // Only run the AI on frames the camera actually delivered (saves battery and heat).
+  if (video.requestVideoFrameCallback) {
+    const onVF = () => { newFrame = true; video.requestVideoFrameCallback(onVF); };
+    video.requestVideoFrameCallback(onVF);
+  } else {
+    setInterval(() => { if (video.currentTime !== lastVT) { lastVT = video.currentTime; newFrame = true; } }, 16);
+  }
   const s = stream.getVideoTracks()[0]?.getSettings?.() || {};
   if (s.facingMode === 'user' || (facing === 'user' && !s.facingMode)) $('pip').classList.add('mirror');
 }
@@ -106,7 +115,8 @@ function fallbackPose() {
 }
 
 function pump() {
-  if (!running || busy || !worker || MODE === 'demo') return;
+  if (!running || busy || !worker || MODE === 'demo' || !newFrame) return;
+  newFrame = false;
   const fr = grab();
   if (!fr) return;
   let snap = null;

@@ -17,7 +17,10 @@ async function hasWebGPU() {
   try {
     if (!self.navigator?.gpu) return false;
     const a = await self.navigator.gpu.requestAdapter();
-    return !!a;
+    // A "fallback" adapter is a software GPU running on the CPU (e.g. SwiftShader):
+    // far slower than plain WebAssembly, so skip it.
+    if (!a || a.isFallbackAdapter || a.info?.isFallbackAdapter) return false;
+    return true;
   } catch {
     return false;
   }
