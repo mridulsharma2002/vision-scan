@@ -6,6 +6,11 @@ import { VS, vdecode, fdecode } from './mapper.js';
 
 // Height colours, low to high, like an occupancy visualiser.
 const HEIGHT_COLS = [0x3b5bdb, 0x1c9bd6, 0x12b886, 0x94d82d, 0xfab005, 0xff6b6b].map((c) => new THREE.Color(c));
+// "Tesla" look: calm grey-white blocks, a touch lighter the higher they are.
+const TL = new THREE.Color(0x6f7a89), TH = new THREE.Color(0xe6ebf2);
+function teslaColor(z, out) {
+  return out.copy(TL).lerp(TH, Math.max(0, Math.min(1, z / 2.0)));
+}
 function heightColor(z, out) {
   const t = Math.max(0, Math.min(0.999, z / 2.3)) * (HEIGHT_COLS.length - 1);
   const i = Math.floor(t);
@@ -64,7 +69,7 @@ export class View3D {
     this.scene.add(this.live);
 
     this.agents = new Map();
-    this.colorMode = 'height';
+    this.colorMode = 'tesla';
     this.mode = 'chase';
     this.follow = null;
     this._m = new THREE.Matrix4();
@@ -101,6 +106,7 @@ export class View3D {
         this.cubes.setMatrixAt(i, this._m);
         if (this.colorMode === 'real') this._c.setRGB((col >> 16 & 255) / 255, (col >> 8 & 255) / 255, (col & 255) / 255, THREE.SRGBColorSpace);
         else if (this.colorMode === 'phone' && tint) this._c.copy(tint);
+        else if (this.colorMode === 'tesla') teslaColor(z, this._c);
         else heightColor(z, this._c);
         this.cubes.setColorAt(i, this._c);
         i++;

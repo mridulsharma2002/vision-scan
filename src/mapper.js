@@ -97,6 +97,7 @@ export class Mapper {
       }
     }
     const N = xs.length;
+    this.samples = { xs, ys, s: 0, t: 0, ok: false };
     if (N < 30) return null;
     let best = null, bestIn = 0;
     for (let it = 0; it < 150; it++) {
@@ -123,6 +124,7 @@ export class Mapper {
     const s = (m * sxy - sx * sy) / den;
     const t = (sy - s * sx) / m;
     if (s <= 0.05 || t < 0.02) return null;
+    this.samples = { xs, ys, s, t, ok: true };
     return { s, t, inliers: m / N, n: N };
   }
 
@@ -140,7 +142,7 @@ export class Mapper {
       if (fit && this.prev && this.rejects < 6) {
         const ps = this.prev.S * n.span, pt = this.prev.S * n.lo + this.prev.T;
         const off = (a) => Math.abs((fit.s * a + fit.t) / (ps * a + pt) - 1);
-        if (off(0.3) > 0.2 || off(0.8) > 0.2) { this.rejects++; this.lastFit = null; fit = null; }
+        if (off(0.3) > 0.2 || off(0.8) > 0.2) { this.rejects++; this.lastFit = null; fit = null; if (this.samples) this.samples.rejected = true; }
       }
       if (fit) {
         this.rejects = 0;
@@ -159,6 +161,7 @@ export class Mapper {
     // Without a fresh floor fit the metres are a guess, so show the frame but don't map it.
     const mapIt = this.scaleLocked || (this.floorFits > 0 && this.staleFrames <= this.maxStale);
     const added = [], removed = [], floorAdded = [];
+    let carved = 0;
     const touched = new Set();
     const cells = this.cells;
     const st = 2;
@@ -215,7 +218,7 @@ export class Mapper {
           const pz = pos[2] + r[2] * z * t;
           const k = vkey(Math.floor((pos[0] + r[0] * z * t) / VS), Math.floor((pos[1] + r[1] * z * t) / VS), Math.floor(pz / VS));
           const c = cells.get(k);
-          if (c) { c.w -= 0.6; touched.add(k); }
+          if (c) { c.w -= 0.6; touched.add(k); carved++; }
         }
       }
     }
@@ -235,6 +238,6 @@ export class Mapper {
       }
     }
     if (added.length || removed.length || floorAdded.length) this.store.version++;
-    return { added, removed, floorAdded, live, n, inv };
+    return { added, removed, floorAdded, live, n, inv, carved, mapped: mapIt };
   }
 }

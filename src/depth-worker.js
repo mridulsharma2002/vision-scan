@@ -26,22 +26,29 @@ async function hasWebGPU() {
   }
 }
 
-async function load() {
+async function load(prefer = 'auto', W = 196, H = 252) {
   const progress = (p) => {
     if (p.status === 'progress' && p.total) {
       postMessage({ type: 'progress', file: p.file, loaded: p.loaded, total: p.total });
     }
   };
-  const tries = (await hasWebGPU())
-    ? [['webgpu', 'fp16'], ['webgpu', 'fp32'], ['wasm', 'q8']]
-    : [['wasm', 'q8']];
+  const gpu = prefer !== 'cpu' && (await hasWebGPU());
+  const tries = gpu ? [['webgpu', 'fp16'], ['webgpu', 'fp32'], ['wasm', 'q8']] : [['wasm', 'q8']];
+  if (!gpu) {
+    // CPU only: use the plain WebAssembly build (14 MB) instead of the bigger GPU-capable one.
+    const v = env.backends.onnx.versions?.web;
+    if (v) {
+      const base = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${v}/dist/`;
+      env.backends.onnx.wasm.wasmPaths = { mjs: base + 'ort-wasm-simd-threaded.mjs', wasm: base + 'ort-wasm-simd-threaded.wasm' };
+    }
+  }
   let lastErr;
   for (const [dev, dtype] of tries) {
     try {
       model = await AutoModel.from_pretrained(MODEL, { device: dev, dtype, progress_callback: progress });
       device = dev;
       // Warm up once so the first real frame is not slow.
-      await run(new Uint8ClampedArray(196 * 252 * 4), 196, 252);
+      await run(new Uint8ClampedArray(W * H * 4), W, H);
       postMessage({ type: 'ready', device: dev, dtype });
       return;
     } catch (err) {
@@ -97,7 +104,7 @@ async function run(rgba, w, h) {
 
 self.onmessage = async (e) => {
   const m = e.data;
-  if (m.type === 'load') return load();
+  if (m.type === 'load') return load(m.prefer, m.w, m.h);
   if (m.type === 'frame') {
     if (!model) return postMessage({ type: 'depth', id: m.id, error: 'not ready' });
     const t0 = performance.now();

@@ -93,3 +93,28 @@ footer a { color: var(--dim); }
 .settings output { font-family: var(--mono); color: var(--dim); }
 .settings .row { display: flex; gap: 8px; align-items: center; }
 .settings .chip { justify-self: end; }
+
+/* under the hood */
+.hood { position: absolute; right: 10px; top: calc(env(safe-area-inset-top) + 62px); bottom: calc(env(safe-area-inset-bottom) + 64px); width: 320px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); -webkit-overflow-scrolling: touch; }
+.hood-h { display: flex; align-items: center; gap: 8px; position: sticky; top: -12px; background: #11151c; margin: -12px -14px 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); z-index: 1; }
+.hood-h b { font-size: 15px; }
+.hood-h span { font-size: 11px; color: #51cf66; }
+.hood-h span::before { content: '● '; }
+.hood-h .chip { margin-left: auto; padding: 4px 10px; }
+.hood .st { padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.hood .st:last-child { border-bottom: 0; }
+.hood h3 { margin: 0 0 8px; font-size: 13.5px; display: flex; justify-content: space-between; gap: 8px; }
+.hood h3 .stat { font-weight: 400; font-size: 11px; color: var(--accent); text-align: right; }
+.hood .viz { display: flex; gap: 8px; align-items: flex-start; }
+.hood .viz canvas { border-radius: 8px; background: #06080b; max-width: 100%; }
+.hood .viz .thumb { width: 98px; height: auto; }
+.hood .viz .tok { width: 110px; height: auto; image-rendering: pixelated; }
+.hood .viz .net { width: 130px; height: auto; }
+.hood .viz .plot { width: 100%; height: auto; }
+.hood p { margin: 8px 0 0; font-size: 12.5px; line-height: 1.45; color: #c5cbd6; }
+.hood p.tz { color: var(--dim); font-size: 12px; }
+.hood p.tz::before { content: '🚗 '; }
+#hoodBtn.on { background: var(--accent); color: var(--accent-ink); }
+@media (max-width: 700px) {
+  .hood { left: 10px; right: 10px; width: auto; top: auto; height: 46%; bottom: calc(env(safe-area-inset-bottom) + 104px); }
+}

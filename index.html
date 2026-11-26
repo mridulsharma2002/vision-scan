@@ -111,17 +111,28 @@
       <button data-v="free">Free</button>
     </div>
     <div class="seg" id="colSeg">
-      <button data-c="height" class="on">Height</button>
+      <button data-c="tesla" class="on">Tesla</button>
+      <button data-c="height">Height</button>
       <button data-c="real">Real</button>
       <button data-c="phone" id="colPhone" hidden>Phone</button>
     </div>
     <button class="chip" id="walkBtn">Hold to walk</button>
     <button class="chip" id="stepsBtn" title="Counting footsteps">Steps on</button>
     <button class="chip" id="resetBtn">Reset</button>
+    <button class="chip" id="hoodBtn">Under the hood</button>
     <button class="chip" id="setBtn">⚙</button>
   </div>
 
+  <aside class="hood" id="hood" hidden></aside>
+
   <div class="settings" id="settings" hidden>
+    <label>AI engine <output id="engOut"></output>
+      <select id="engIn" style="grid-column:span 2;background:#0f1319;border:1px solid #2a3340;border-radius:8px;color:inherit;padding:8px;font-size:15px">
+        <option value="auto">Auto (safe on iPhone)</option>
+        <option value="0">GPU: fastest, uses the most memory</option>
+        <option value="1">CPU: slower, safer</option>
+        <option value="2">CPU lite: lowest memory</option>
+      </select></label>
     <label>Phone height <output id="hOut">1.35 m</output><input id="hIn" type="range" min="0.8" max="1.9" step="0.05" value="1.35"></label>
     <label>Lens view <output id="fovOut">67°</output><input id="fovIn" type="range" min="45" max="110" step="1" value="67"></label>
     <label>Step length <output id="slOut">0.65 m</output><input id="slIn" type="range" min="0.3" max="1.0" step="0.05" value="0.65"></label>

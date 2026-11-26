@@ -5,6 +5,7 @@ import { Me3D } from './me3d.js';
 import { simFrame, camR } from './sim.js';
 import { Link, newRoomCode } from './net.js';
 import QRCode from 'qrcode';
+import { Hood } from './hood.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -33,7 +34,7 @@ const myColor = PALETTE[parseInt(myId, 36) % PALETTE.length];
 
 const pose = new Pose();
 const mapper = new Mapper();
-let view = null, me3d = null, link = null;
+let view = null, me3d = null, link = null, hood = null;
 let worker = null, busy = false, frameId = 0, pending = null;
 let fps = 0, lastDone = 0, lastMs = 0, device = '';
 let gliding = false;
@@ -43,6 +44,30 @@ let lastSnap = null;
 function setStat(s) { $('stat').textContent = s; }
 
 // ---------- depth AI ----------
+// ---------- crash-safe engine choice ----------
+// iPhones can kill a tab that uses too much memory ("A problem repeatedly occurred").
+// We note when the AI starts; if the page dies before it has run cleanly for 15 s,
+// the next visit drops to a lighter setting automatically.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const PROFILES = [
+  { name: 'GPU', prefer: 'gpu', w: 196, h: 252 },
+  { name: 'CPU', prefer: 'cpu', w: 168, h: 224 },
+  { name: 'CPU lite', prefer: 'cpu', w: 126, h: 168 },
+];
+const chosen = store.get('vs-engine'); // 'auto' | '0' | '1' | '2'
+let level = chosen && chosen !== 'auto' ? +chosen : IOS ? 1 : 0;
+const crashed = +(store.get('vs-crash') || 0);
+let crashNote = '';
+if ((!chosen || chosen === 'auto') && crashed > 0) {
+  level = Math.min(2, level + crashed);
+  crashNote = 'Last time this page ran out of memory, so it is using a lighter setting.';
+}
+const PROFILE = PROFILES[level];
+function armCrashGuard() {
+  store.set('vs-crash', String(Math.min(2, crashed + 1)));
+  setTimeout(() => store.set('vs-crash', '0'), 15000);
+}
+
 function loadModel() {
   return new Promise((resolve, reject) => {
     worker = new Worker(new URL('./depth-worker.js', import.meta.url), { type: 'module' });
@@ -55,9 +80,11 @@ function loadModel() {
         for (const [l, t] of Object.values(files)) { a += l; b += t; }
         $('loadBar').style.width = ((a / b) * 100).toFixed(1) + '%';
         $('loadMsg').textContent = `Loading the depth AI… ${(a / 1e6).toFixed(0)} / ${(b / 1e6).toFixed(0)} MB`;
+        $('loadSub').textContent = crashNote || `Engine: ${PROFILE.name}. Cached after the first time.`;
       } else if (m.type === 'ready') {
         device = m.device === 'webgpu' ? 'GPU' : 'CPU';
         $('load').hidden = true;
+        if (crashNote) setStat(crashNote);
         resolve();
       } else if (m.type === 'error') {
         $('loadMsg').textContent = 'The depth AI could not start on this browser.';
@@ -67,7 +94,8 @@ function loadModel() {
         onDepth(m);
       }
     };
-    worker.postMessage({ type: 'load' });
+    armCrashGuard();
+    worker.postMessage({ type: 'load', prefer: PROFILE.prefer, w: PROFILE.w, h: PROFILE.h });
   });
 }
 
@@ -77,7 +105,7 @@ let newFrame = false, lastVT = -1;
 async function startCamera() {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 960 } },
+    video: { facingMode: { ideal: facing }, width: { ideal: 640 }, height: { ideal: 480 } },
   });
   video.srcObject = stream;
   await video.play().catch(() => {});
@@ -98,7 +126,7 @@ function grab() {
   const vw = video.videoWidth, vh = video.videoHeight;
   if (!vw || !vh) return null;
   const portrait = vh >= vw;
-  const w = portrait ? 196 : 252, h = portrait ? 252 : 196;
+  const w = portrait ? PROFILE.w : PROFILE.h, h = portrait ? PROFILE.h : PROFILE.w;
   cap.width = w; cap.height = h;
   const ta = w / h, va = vw / vh;
   let sx = 0, sy = 0, sw = vw, sh = vh;
@@ -158,6 +186,7 @@ function handleFrame(raw, fr, snap) {
     const n = normalise(raw);
     me3d.update(n, fr.rgba, fr.w, fr.h, fr.K);
     drawPip(fr.rgba, n, fr.w, fr.h);
+    hood?.update({ rgba: fr.rgba, w: fr.w, h: fr.h, n, ms: lastMs, device, turbo: TURBO, samples: null, res: { live: [], added: [], removed: [] }, total: 0, pos: null });
     setStat(`AI on ${device} · ${fps.toFixed(1)} fps · ${lastMs.toFixed(0)} ms per frame`);
     return;
   }
@@ -166,6 +195,7 @@ function handleFrame(raw, fr, snap) {
   view.setLive(res.live);
   view.sync([{ store: mapper.store, color: myColor }]);
   drawPip(fr.rgba, res.n, fr.w, fr.h);
+  hood?.update({ rgba: fr.rgba, w: fr.w, h: fr.h, n: res.n, ms: MODE === 'demo' ? 0 : lastMs, device: MODE === 'demo' ? 'demo' : device, turbo: TURBO, samples: mapper.samples, res, total: mapper.store.occ.size, pos: snap.pos });
   const scale = mapper.lastFit ? 'size from floor ✓' : mapper.floorFits ? 'point at the floor' : 'point at the floor to start';
   const src = MODE === 'demo' ? 'demo' : `AI on ${device}`;
   setStat(`${src} · ${fps.toFixed(1)} fps · ${mapper.store.occ.size.toLocaleString()} cubes · ${scale}`);
@@ -266,6 +296,24 @@ function setupControls() {
     link?.send({ t: 'reset', id: myId });
   };
   $('setBtn').onclick = () => ($('settings').hidden = !$('settings').hidden);
+  $('engIn').value = store.get('vs-engine') || 'auto';
+  $('engOut').textContent = 'now: ' + PROFILE.name;
+  $('engIn').onchange = () => { store.set('vs-engine', $('engIn').value); store.set('vs-crash', '0'); location.reload(); };
+  if (MODE === 'view') $('hoodBtn').hidden = true;
+  else {
+    hood = new Hood($('hood'));
+    if (MODE === 'me') ['fit', 'lift', 'occ'].forEach((k) => (hood.el(k).hidden = true));
+    const setHood = (on) => {
+      $('hood').hidden = !on;
+      $('hoodBtn').classList.toggle('on', on);
+      $('tiles').hidden = true;
+      store.set('vs-hood', on ? '1' : '0');
+    };
+    hood.onClose = () => setHood(false);
+    $('hoodBtn').onclick = () => setHood($('hood').hidden);
+    const pref = store.get('vs-hood');
+    setHood(pref ? pref === '1' : innerWidth > 900);
+  }
   $('setClose').onclick = () => ($('settings').hidden = true);
   const slider = (inp, out, unit, fn) => {
     const upd = () => { $(out).textContent = $(inp).value + unit; fn(+$(inp).value); };
